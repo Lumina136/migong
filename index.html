@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>迷宫进行时</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  :root {
+    --main: #e8537f;
+    --main-soft: #ffe3ec;
+    --main-ghost: rgba(232,83,127,.3);
+    --bg1: #ffe9f0;
+    --bg2: #fff6ec;
+    --bg3: #f3e9ff;
+    --ink: #5a3d4a;
+    --ink-light: #9b7d8b;
+    --card: #ffffff;
+    --shadow: 0 12px 32px rgba(232,83,127,.16);
+  }
+
+  html, body { height:100%; }
+  body {
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    background:linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 45%,var(--bg3) 100%);
+    color:var(--ink);
+    min-height:100vh; overflow-x:hidden;
+    transition:background .4s;
+  }
+
+  .page { position:relative; z-index:1; max-width:560px; margin:0 auto; padding:24px 18px 60px; }
+  .view { display:none; animation:viewIn .45s cubic-bezier(.22,1,.36,1); }
+  .view.active { display:block; }
+  @keyframes viewIn { from{opacity:0; transform:translateY(24px) scale(.98);} to{opacity:1; transform:none;} }
+
+  .card { background:var(--card); border-radius:24px; box-shadow:var(--shadow); padding:24px 20px; margin-top:16px; border:1px solid var(--main-ghost); }
+  h1 { font-size:28px; letter-spacing:1px; }
+  h2 { font-size:20px; margin-bottom:4px; }
+  .sub { color:var(--ink-light); font-size:13px; line-height:1.7; }
+
+  .btn {
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    border:none; cursor:pointer; font-family:inherit; font-weight:600;
+    border-radius:999px; user-select:none;
+    transition:transform .15s cubic-bezier(.34,1.56,.64,1), box-shadow .2s, filter .2s;
+  }
+  .btn:active { transform:scale(.93); }
+  .btn-primary { background:var(--main); color:#fff; font-size:17px; padding:14px 34px; box-shadow:0 8px 22px var(--main-ghost); }
+  .btn-primary:hover { transform:translateY(-2px) scale(1.02); }
+  .btn-ghost { background:var(--main-soft); color:var(--main); font-size:15px; padding:11px 24px; }
+  .btn-mini { background:#f6edf5; color:var(--ink); font-size:13px; padding:8px 16px; }
+  .btn-block { width:100%; }
+
+  /* ===== 首页 ===== */
+  #view-home { text-align:center; }
+  .logo { font-size:52px; display:inline-block; animation:heartbeat 1.4s ease-in-out infinite; }
+  @keyframes heartbeat { 0%,100%{transform:scale(1);} 14%{transform:scale(1.16);} 28%{transform:scale(1);} 42%{transform:scale(1.1);} 56%{transform:scale(1);} }
+
+  .profile-row { display:flex; gap:14px; margin-top:14px; }
+  .profile-box { flex:1; }
+  .avatar-wrap {
+    width:92px; height:92px; margin:0 auto 8px; border-radius:50%;
+    border:3px solid var(--main-soft); overflow:hidden; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--main-soft); font-size:44px; position:relative;
+    transition:transform .2s, border-color .2s;
+  }
+  .avatar-wrap:hover { transform:scale(1.06); border-color:var(--main); }
+  .avatar-wrap img { width:100%; height:100%; object-fit:cover; }
+  .avatar-wrap .cam {
+    position:absolute; bottom:0; right:0; width:28px; height:28px;
+    background:var(--main); color:#fff; border-radius:50%;
+    font-size:13px; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 2px 8px rgba(0,0,0,.18);
+  }
+  .profile-box input {
+    width:100%; padding:11px 10px; border:2px solid var(--main-soft);
+    border-radius:14px; font-size:15px; text-align:center; font-family:inherit;
+    color:var(--ink); outline:none; transition:border-color .2s;
+  }
+  .profile-box input:focus { border-color:var(--main); }
+  .profile-box .who { font-size:12px; color:var(--ink-light); margin-bottom:6px; }
+  .vs-mid { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; color:var(--main); font-size:22px; }
+  .vs-mid span:last-child { font-size:11px; color:var(--ink-light); }
+
+  .opt-row { display:flex; align-items:center; gap:10px; margin-top:14px; flex-wrap:wrap; }
+  .opt-label { font-size:13px; font-weight:700; }
+
+  .diff-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:8px; }
+  .diff-item {
+    border:2px solid var(--main-soft); border-radius:16px; padding:12px 4px;
+    cursor:pointer; text-align:center; transition:all .2s; background:#fff;
+  }
+  .diff-item .di { font-size:24px; }
+  .diff-item .dt { font-weight:700; font-size:14px; margin-top:2px; }
+  .diff-item .dd { font-size:11px; color:var(--ink-light); }
+  .diff-item.sel { border-color:var(--main); background:var(--main-soft); transform:scale(1.03); }
+
+  .swatches { display:flex; gap:8px; align-items:center; }
+  .swatch { width:30px; height:30px; border-radius:50%; cursor:pointer; border:3px solid transparent; transition:transform .15s; }
+  .swatch:hover { transform:scale(1.15); }
+  .swatch.sel { border-color:var(--ink); }
+  input[type=color] { width:34px; height:34px; border:none; background:none; cursor:pointer; padding:0; }
+
+  /* ===== 游戏页 ===== */
+  #view-game { max-width:640px; margin:0 auto; padding:14px 10px 30px; }
+  /* 满屏居中：底部预留方向盘空间，保证迷宫地图完整可见不被遮挡 */
+  #view-game.active {
+    display:flex; flex-direction:column; justify-content:center;
+    min-height:100vh; min-height:100dvh; padding-bottom:185px;
+  }
+  .game-hud { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .hud-ava { width:38px; height:38px; border-radius:50%; border:2px solid var(--main-soft); object-fit:cover; background:var(--main-soft); display:flex; align-items:center; justify-content:center; font-size:20px; overflow:hidden; flex-shrink:0; }
+  .hud-ava img { width:100%; height:100%; object-fit:cover; }
+  .hud-names { font-size:13px; font-weight:700; line-height:1.4; }
+  .hud-names small { color:var(--ink-light); font-weight:400; }
+  .hud-sp { flex:1; }
+  .hud-timer { font-size:14px; font-weight:700; color:var(--main); background:var(--card); padding:7px 14px; border-radius:999px; box-shadow:var(--shadow); }
+
+  .maze-wrap { position:relative; border-radius:10px; box-shadow:var(--shadow); border:1px solid var(--main-ghost); display:flex; justify-content:center; align-items:flex-start; }
+  #mazeCanvas { display:block; width:100%; touch-action:none; }
+
+  /* 方向盘：底部居中半透明（避开预览环境右下角的悬浮按钮） */
+  .dpad {
+    position:fixed; left:50%; transform:translateX(-50%); bottom:18px; z-index:50;
+    width:150px; height:150px; opacity:.55; transition:opacity .25s;
+  }
+  .dpad:hover, .dpad.active { opacity:.9; }
+  .dpad button {
+    position:absolute; width:50px; height:50px; border:none; border-radius:16px;
+    background:var(--main); color:#fff; font-size:20px; cursor:pointer;
+    box-shadow:0 4px 14px rgba(0,0,0,.22);
+    transition:transform .12s, background .2s;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .dpad button:active { transform:scale(.85); background:var(--ink); }
+  .dp-u { left:50px; top:0; }
+  .dp-d { left:50px; bottom:0; }
+  .dp-l { left:0; top:50px; }
+  .dp-r { right:0; top:50px; }
+
+  /* 胜利遮罩 */
+  .win-mask {
+    position:fixed; inset:0; z-index:90; display:none;
+    align-items:center; justify-content:center;
+    background:rgba(255,240,246,.86); backdrop-filter:blur(6px);
+  }
+  .win-mask.show { display:flex; animation:viewIn .4s; }
+  .win-card { text-align:center; animation:winPop .6s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes winPop { from{transform:scale(.5); opacity:0;} to{transform:scale(1); opacity:1;} }
+  .win-card .big { font-size:64px; }
+  .win-avatars { display:flex; align-items:center; justify-content:center; gap:10px; margin:14px 0; }
+  .win-avatars .wa { width:64px; height:64px; border-radius:50%; overflow:hidden; border:3px solid var(--main); background:var(--main-soft); display:flex; align-items:center; justify-content:center; font-size:30px; }
+  .win-avatars .wa img { width:100%; height:100%; object-fit:cover; }
+  .win-avatars .wa-heart { font-size:26px; animation:heartbeat 1.2s infinite; }
+
+  .confetti-layer { position:fixed; inset:0; pointer-events:none; z-index:99; }
+  .confetti-layer b { position:absolute; font-size:22px; animation:confettiFall linear forwards; }
+  @keyframes confettiFall { 0%{transform:translateY(-10vh) rotate(0); opacity:1;} 100%{transform:translateY(105vh) rotate(720deg); opacity:.6;} }
+
+  .toast { position:fixed; left:50%; top:16px; transform:translateX(-50%) translateY(-30px); background:rgba(90,61,74,.92); color:#fff; font-size:14px; padding:11px 22px; border-radius:999px; opacity:0; transition:opacity .3s, transform .3s; z-index:100; pointer-events:none; max-width:86vw; text-align:center; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .hidden-input { display:none; }
+</style>
+</head>
+<body>
+
+<div class="confetti-layer" id="confettiLayer"></div>
+<div class="toast" id="toast"></div>
+
+<!-- ============ 首页 ============ -->
+<div class="page">
+  <section id="view-home" class="view active">
+    <div style="text-align:center;padding-top:10px">
+      <div class="logo">🧩💘</div>
+      <h1>迷宫进行时</h1>
+      <p class="sub" style="margin-top:8px">设置你们的头像和名字，闯进迷宫去见 TA<br>TA 也会在迷宫里自己走，来找你——相遇的那一刻，就是团圆</p>
+    </div>
+
+    <!-- 头像与名字 -->
+    <div class="card">
+      <h2>💑 恋人档案</h2>
+      <p class="sub">点头像上传图片，再起个专属昵称</p>
+      <div class="profile-row">
+        <div class="profile-box">
+          <div class="who">我</div>
+          <div class="avatar-wrap" id="avaMeWrap" onclick="pickImage('me')">
+            <span>🥰</span>
+            <span class="cam">📷</span>
+          </div>
+          <input id="nameMe" maxlength="8" placeholder="我的名字">
+        </div>
+        <div class="vs-mid"><span>❤️</span><span>迷宫相遇</span></div>
+        <div class="profile-box">
+          <div class="who">恋人</div>
+          <div class="avatar-wrap" id="avaNpcWrap" onclick="pickImage('npc')">
+            <span>🥰</span>
+            <span class="cam">📷</span>
+          </div>
+          <input id="nameNpc" maxlength="8" placeholder="TA的名字">
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" class="hidden-input">
+    </div>
+
+    <!-- 主题色 + 背景 -->
+    <div class="card">
+      <h2>🎨 颜色 & 背景图</h2>
+      <div class="opt-row">
+        <span class="opt-label">主题色</span>
+        <div class="swatches" id="swatches"></div>
+        <input type="color" id="colorPicker" value="#e8537f" title="自定义颜色">
+      </div>
+      <div class="opt-row">
+        <span class="opt-label">迷宫背景</span>
+        <button class="btn btn-ghost" onclick="pickImage('bg')">🖼 上传背景图</button>
+        <button class="btn btn-mini" id="bgClearBtn" onclick="clearBg()" style="display:none">移除背景</button>
+      </div>
+      <div class="opt-row">
+        <span class="opt-label">头像光圈色</span>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-light)">我<input type="color" id="glowMePicker" value="#ff7ea8"></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-light)">TA<input type="color" id="glowNpcPicker" value="#9d7bd8"></label>
+      </div>
+    </div>
+
+    <!-- 难度 -->
+    <div class="card">
+      <h2>🎚 迷宫难度</h2>
+      <div class="diff-grid" id="diffGrid"></div>
+      <p class="sub" style="margin-top:8px">越复杂绕弯越多；TA 寻找你的脚步也会更坚定哦</p>
+    </div>
+
+    <button class="btn btn-primary btn-block" style="margin-top:18px" onclick="startGame()">进入迷宫，去见 TA →</button>
+  </section>
+</div>
+
+<!-- ============ 游戏页 ============ -->
+<section id="view-game" class="view">
+  <div class="game-hud">
+    <button class="btn btn-mini" onclick="quitGame()">← 退出</button>
+    <div class="hud-ava" id="hudAvaMe">🥰</div>
+    <div class="hud-names" id="hudNames"></div>
+    <div class="hud-sp"></div>
+    <div class="hud-timer" id="hudTimer">00:00</div>
+    <button class="btn btn-mini" onclick="startGame()">🔄 换一座迷宫</button>
+  </div>
+  <div class="maze-wrap"><canvas id="mazeCanvas"></canvas></div>
+  <p class="sub" style="text-align:center;margin-top:10px">用底部中间的方向盘（或键盘 ↑↓←→ / WASD）移动，头像碰到一起就成功！TA 会自己走过来找你～</p>
+
+  <!-- 方向盘 -->
+  <div class="dpad" id="dpad">
+    <button class="dp-u" data-dir="up">▲</button>
+    <button class="dp-l" data-dir="left">◀</button>
+    <button class="dp-r" data-dir="right">▶</button>
+    <button class="dp-d" data-dir="down">▼</button>
+  </div>
+</section>
+
+<!-- ============ 胜利遮罩 ============ -->
+<div class="win-mask" id="winMask">
+  <div class="win-card">
+    <div class="big">💞</div>
+    <h1>相遇成功！</h1>
+    <div class="win-avatars">
+      <div class="wa" id="winAvaMe">🥰</div>
+      <div class="wa-heart">❤️</div>
+      <div class="wa" id="winAvaNpc">🥰</div>
+    </div>
+    <p class="sub" id="winText"></p>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:18px">
+      <button class="btn btn-primary" onclick="startGame()">再闯一次 🔁</button>
+      <button class="btn btn-ghost" onclick="quitGame()">回主页 🏠</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ==================== 档案与持久化 ==================== */
+const PKEY = "paperLoverMazeProfile";
+let profile = {
+  nameMe: "", nameNpc: "",
+  avaMe: null, avaNpc: null, bg: null,
+  theme: "#e8537f",
+  glowMe: "#ff7ea8",
+  glowNpc: "#9d7bd8",
+  diff: "normal"
+};
+try { const raw = localStorage.getItem(PKEY); if (raw) profile = Object.assign(profile, JSON.parse(raw)); } catch(e) {}
+function saveProfile(){ try { localStorage.setItem(PKEY, JSON.stringify(profile)); } catch(e) { toast("图片太大，本次已生效但没存进档案"); } }
+
+const DIFFS = {
+  easy:   { label:"简单",
+    icon:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#5a3d4a" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h9"/><path d="M12 9v6"/><path d="M12 15h9"/></svg>',
+    cols:7,  rows:5,  npcMs:1500 },
+  normal: { label:"普通",
+    icon:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#5a3d4a" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h6"/><path d="M9 8v5"/><path d="M9 13h9"/><path d="M18 8v5"/><path d="M3 14h5"/><path d="M13 3v5"/></svg>',
+    cols:11, rows:8,  npcMs:1150 },
+  hard:   { label:"复杂",
+    icon:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#5a3d4a" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 7h5"/><path d="M12 3v5"/><path d="M12 8h5"/><path d="M17 8v4"/><path d="M3 12h5"/><path d="M8 12v5"/><path d="M13 17h5"/><path d="M18 12v5"/><path d="M3 17h3"/></svg>',
+    cols:16, rows:20, npcMs:950 }
+};
+
+const $ = (id)=>document.getElementById(id);
+
+/* ==================== 主题色 ==================== */
+function hexToRgb(h){ h=h.replace("#",""); if(h.length===3) h=h.split("").map(c=>c+c).join(""); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+function shade(hex, f){ const [r,g,b]=hexToRgb(hex); const t=f<0?0:255; const p=Math.abs(f);
+  return "rgb("+Math.round((t-r)*p+r)+","+Math.round((t-g)*p+g)+","+Math.round((t-b)*p+b)+")"; }
+function hexToRgba(hex, alpha){ const [r,g,b]=hexToRgb(hex); return "rgba("+r+","+g+","+b+","+alpha+")"; }
+
+function applyTheme(hex){
+  profile.theme = hex;
+  const root = document.documentElement.style;
+  root.setProperty("--main", hex);
+  root.setProperty("--main-soft", shade(hex, .8));
+  root.setProperty("--main-ghost", shade(hex, .8).replace("rgb","rgba").replace(")",",.35)"));
+  root.setProperty("--shadow", "0 12px 32px " + shade(hex,.8).replace("rgb","rgba").replace(")",",.3)"));
+  saveProfile();
+}
+
+const SWATCHES = ["#e8537f","#ff8c42","#8ecf6a","#4aa3e8","#9d7bd8","#f05a5a"];
+(function initSwatches(){
+  const box = $("swatches");
+  SWATCHES.forEach(c=>{
+    const s = document.createElement("div");
+    s.className = "swatch";
+    s.style.background = c;
+    s.onclick = ()=>{ applyTheme(c); $("colorPicker").value = c; };
+    box.appendChild(s);
+  });
+  $("colorPicker").addEventListener("input", e=>applyTheme(e.target.value));
+})();
+
+/* 头像光圈色：分别设置我和 TA，实时生效并持久化 */
+(function initGlowPickers(){
+  const me = $("glowMePicker"), npc = $("glowNpcPicker");
+  me.value  = profile.glowMe  || "#ff7ea8";
+  npc.value = profile.glowNpc || "#9d7bd8";
+  me.addEventListener("input", e=>{ profile.glowMe = e.target.value; saveProfile(); });
+  npc.addEventListener("input", e=>{ profile.glowNpc = e.target.value; saveProfile(); });
+})();
+
+/* ==================== 头像 / 背景上传（自动压缩） ==================== */
+let pickingTarget = null;
+function pickImage(target){ pickingTarget = target; $("fileInput").value=""; $("fileInput").click(); }
+$("fileInput").addEventListener("change", function(){
+  const f = this.files[0];
+  if (!f || !pickingTarget) return;
+  const target = pickingTarget;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    const img = new Image();
+    img.onload = function(){
+      const max = target === "bg" ? 1024 : 96;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(img.width*scale));
+      cv.height = Math.max(1, Math.round(img.height*scale));
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      const dataURL = cv.toDataURL("image/jpeg", 0.82);
+      if (target === "bg") {
+        profile.bg = dataURL;
+        bgImg = new Image();
+        bgImg.src = dataURL;
+        $("bgClearBtn").style.display = "";
+        toast("背景图已设置 🖼");
+      } else {
+        if (target === "me") profile.avaMe = dataURL; else profile.avaNpc = dataURL;
+        renderAvatars();
+        reloadAvatarImgs();
+        toast("头像已设置 📷");
+      }
+      saveProfile();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+});
+function clearBg(){ profile.bg = null; bgImg = null; $("bgClearBtn").style.display="none"; saveProfile(); toast("背景已移除"); }
+
+function avatarHtml(url, fallback){
+  return url ? '<img src="'+url+'">' : fallback;
+}
+function renderAvatars(){
+  $("avaMeWrap").innerHTML  = avatarHtml(profile.avaMe,"🥰")  + '<span class="cam">📷</span>';
+  $("avaNpcWrap").innerHTML = avatarHtml(profile.avaNpc,"🥰") + '<span class="cam">📷</span>';
+  $("hudAvaMe").innerHTML   = avatarHtml(profile.avaMe,"🥰");
+  $("winAvaMe").innerHTML   = avatarHtml(profile.avaMe,"🥰");
+  $("winAvaNpc").innerHTML  = avatarHtml(profile.avaNpc,"🥰");
+}
+
+/* ==================== 难度选择 ==================== */
+function renderDiffs(){
+  const grid = $("diffGrid");
+  grid.innerHTML = "";
+  Object.keys(DIFFS).forEach(k=>{
+    const d = DIFFS[k];
+    const item = document.createElement("div");
+    item.className = "diff-item" + (profile.diff===k ? " sel" : "");
+    item.innerHTML = '<div class="di">'+d.icon+'</div><div class="dt">'+d.label+'</div><div class="dd">'+d.cols+'×'+d.rows+' 格</div>';
+    item.onclick = ()=>{ profile.diff = k; saveProfile(); renderDiffs(); };
+    grid.appendChild(item);
+  });
+}
+
+/* ==================== 视图切换 ==================== */
+function show(view){
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+  $("view-"+view).classList.add("active");
+  $("dpad").style.display = (view==="game") ? "" : "none";
+}
+
+/* ==================== 迷宫生成（DFS 回溯，天然绕弯多） ==================== */
+function genMaze(cols, rows){
+  const cells = [];
+  for (let y=0;y<rows;y++) for (let x=0;x<cols;x++)
+    cells.push({ x, y, walls:[true,true,true,true], v:false }); // [上,右,下,左]
+  const idx = (x,y)=> y*cols+x;
+  cells[0].v = true;
+  const stack = [cells[0]];
+  const dirs = [[0,-1,0,2],[1,0,1,3],[0,1,2,0],[-1,0,3,1]];
+  while (stack.length){
+    const cur = stack[stack.length-1];
+    const nbs = [];
+    for (const d of dirs){
+      const nx = cur.x + d[0], ny = cur.y + d[1];
+      if (nx>=0 && nx<cols && ny>=0 && ny<rows && !cells[idx(nx,ny)].v) nbs.push(d);
+    }
+    if (nbs.length){
+      const d = nbs[Math.floor(Math.random()*nbs.length)];
+      const nxt = cells[idx(cur.x+d[0], cur.y+d[1])];
+      cur.walls[d[2]] = false;
+      nxt.walls[d[3]] = false;
+      nxt.v = true;
+      stack.push(nxt);
+    } else stack.pop();
+  }
+  return cells;
+}
+
+/* BFS：返回从 (sx,sy) 通往 (tx,ty) 的下一步 [dx,dy]；不通返回 null */
+function bfsNext(cells, cols, rows, sx, sy, tx, ty){
+  if (sx===tx && sy===ty) return null;
+  const idx = (x,y)=>y*cols+x;
+  const prev = new Map();
+  const seen = new Set([idx(sx,sy)]);
+  const q = [[sx,sy]];
+  const dd = [[0,-1,0],[1,0,1],[0,1,2],[-1,0,3]];
+  let head = 0;
+  while (head < q.length){
+    const cur = q[head++];
+    if (cur[0]===tx && cur[1]===ty){
+      let ci = idx(tx,ty);
+      let p = prev.get(ci);
+      if (p === undefined) return null; // 起点即终点旁
+      while (prev.get(ci) !== undefined && prev.get(ci) !== idx(sx,sy)) ci = prev.get(ci);
+      // 此时 ci 是起点旁边那格
+      if (prev.get(idx(tx,ty)) === idx(sx,sy)) ci = idx(tx,ty);
+      const nx = ci % cols, ny = Math.floor(ci / cols);
+      return [nx - sx, ny - sy];
+    }
+    const c = cells[idx(cur[0],cur[1])];
+    for (const d of dd){
+      if (c.walls[d[2]]) continue;
+      const nx = cur[0]+d[0], ny = cur[1]+d[1];
+      const ni = idx(nx,ny);
+      if (seen.has(ni)) continue;
+      seen.add(ni);
+      prev.set(ni, idx(cur[0],cur[1]));
+      q.push([nx,ny]);
+    }
+  }
+  return null;
+}
+
+/* ==================== 游戏状态 ==================== */
+const canvas = $("mazeCanvas");
+const ctx = canvas.getContext("2d");
+let G = null; // 当前局
+let bgImg = null;
+if (profile.bg) { bgImg = new Image(); bgImg.src = profile.bg; }
+
+// 头像 Image 对象（绘制到 canvas 上必须是 Image 对象，不能是 dataURL 字符串）
+let meImg = null, npcImg = null;
+function reloadAvatarImgs(){
+  meImg  = profile.avaMe  ? new Image() : null;  if (meImg)  meImg.src  = profile.avaMe;
+  npcImg = profile.avaNpc ? new Image() : null;  if (npcImg) npcImg.src = profile.avaNpc;
+}
+reloadAvatarImgs();
+
+const NPC_LINES = [
+  "你和我 永远永远◍˃ᴗ˂◍",
+  "SM可以是stay with me吗",
+  "I ᥈ᥰ't ᗫᝪ withOut Yᝪu",
+  "你一直說我很好 其實一直很好的人是你呀",
+  "谢谢你在世界的角落找到我",
+  "人生 源始于“遇见” 情长于“陪伴”",
+  "我会一直在这里等你的",
+  "世界很大 幸福很小 有你刚刚好´ₒ⦁⩊⦁ₒ`",
+  "今天的爱意多于昨天，但远不及明天。",
+  "我是为了和你相遇才诞生于世的",
+  "我這顆心，對你來說也無所謂嗎。",
+  "我们的世界不应该只剩下彼此吗",
+  "想文案好费劲 想你就不会^ ^",
+  "不要离开好不好🥺",
+  "我還想和你談論宇宙和天空︎ ★₊⁺๑!♪",
+  "或许命运的签 只是让我们遇见",
+  "遇见你的那一刻 世界好像静止了",
+  "你终于来找我了，我好高兴 >ᴗ<¤",
+  "邓布利多 你说得对 爱是世界上最伟大的魔法",
+  "我们很快会再见面的",
+  "别不理我啦，理理我好不好🥺",
+  "上天赐给我一个很好很好的你",
+  "你像礼物般的存在︎ ˃ᴗ˂",
+  "和你一起的每一刻 都是幸福进行时",
+  "连你也要凶我吗˶˃ᯅ˂˶",
+  "每一步都由我来走也没关系",
+  "这里是天堂吗？是的因为你在这里",
+  "我相信我们的缘分不止于此",
+  "只是想想 不想见我吗🥺",
+  "再陪我一会儿吧。",
+  "如果这一切是真的就好了…"
+];
+
+// 台词池：随机抽取且不重复，抽空后重新洗牌进入第二轮
+let npcPool = [];
+function shuffleArr(a){ for (let i=a.length-1; i>0; i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; } }
+function refillPool(){ npcPool = NPC_LINES.slice(); shuffleArr(npcPool); }
+function npcPickLine(){
+  if (!npcPool.length) refillPool();
+  return npcPool.pop();
+}
+refillPool();
+
+function startGame(){
+  // 读取名字
+  profile.nameMe = $("nameMe").value.trim() || "我";
+  profile.nameNpc = $("nameNpc").value.trim() || "恋人";
+  saveProfile();
+
+  const d = DIFFS[profile.diff] || DIFFS.normal;
+  const cols = d.cols, rows = d.rows;
+
+  // 玩家随机起点，NPC 放在 BFS 距离最远的格子（最遥远的心）
+  const cells = genMaze(cols, rows);
+  const sx = Math.floor(Math.random()*cols), sy = Math.floor(Math.random()*rows);
+  // BFS 求最远点
+  const idx = (x,y)=>y*cols+x;
+  const dist = new Map([[idx(sx,sy),0]]);
+  const q = [[sx,sy]]; let head = 0;
+  const dd = [[0,-1,0],[1,0,1],[0,1,2],[-1,0,3]];
+  let far = [sx,sy], farD = 0;
+  while (head < q.length){
+    const cur = q[head++];
+    const c = cells[idx(cur[0],cur[1])];
+    const dv = dist.get(idx(cur[0],cur[1]));
+    for (const dr of dd){
+      if (c.walls[dr[2]]) continue;
+      const nx = cur[0]+dr[0], ny = cur[1]+dr[1];
+      const ni = idx(nx,ny);
+      if (dist.has(ni)) continue;
+      dist.set(ni, dv+1);
+      if (dv+1 > farD){ farD = dv+1; far = [nx,ny]; }
+      q.push([nx,ny]);
+    }
+  }
+
+  G = {
+    cells, cols, rows,
+    player: { gx:sx, gy:sy, rx:sx, ry:sy },
+    npc:    { gx:far[0], gy:far[1], rx:far[0], ry:far[1], prev:null },
+    npcMs: d.npcMs,
+    npcLastMove: Date.now() + 900,   // 开局先停一拍
+    bubble: null, bubbleUntil: 0, nextBubble: Date.now() + 800,
+    // 开场固定两句：第一句带玩家昵称（开局读取最新设置的名字），之后才进随机池
+    opening: [ (profile.nameMe || "我") + "，你来啦", "我来找你啦，你在哪里呀(⸝⸝-ω(-ω-⸝⸝ )♡" ],
+    startTime: Date.now(),
+    over: false,
+    cell: 0, margin: 0, ox: 0, oy: 0, W: 0, H: 0
+  };
+
+  $("hudNames").innerHTML =
+    escapeHtml(profile.nameMe) + " <small>× " + escapeHtml(profile.nameNpc) + "</small><br><small>难度：" + d.label + "</small>";
+  $("winMask").classList.remove("show");
+  show("game");
+  resizeCanvas();
+  lastTick = performance.now();
+  if (!rafId) rafId = requestAnimationFrame(loop);
+}
+
+function quitGame(){
+  show("home");
+  $("winMask").classList.remove("show");
+}
+
+/* ==================== 画布尺寸 ==================== */
+function resizeCanvas(){
+  if (!G) return;
+  // 画布宽度严格服从容器实际可用宽度，绝不超出（超出会被裁成直线切口）
+  const parentW = canvas.parentElement.clientWidth;
+  const wrapW = Math.max(200, Math.min(700, parentW > 40 ? parentW : (window.innerWidth || 375) - 24));
+  // 预留 HUD(约60px) + 方向盘(约170px) + 间距
+  const availH = Math.max(200, window.innerHeight - 250);
+  // 四周外边距迭代收敛：边距 ≥ 线宽一半 + 3，保证最外圈线条的圆头完整、四边对称柔和
+  let m = 6, cell = 10;
+  for (let i = 0; i < 3; i++) {
+    cell = Math.max(10, Math.floor(Math.min((wrapW - m*2) / G.cols, (availH - m*2) / G.rows)));
+    m = Math.min(14, Math.ceil(Math.max(4, cell*0.18) / 2) + 3);
+  }
+  const W = Math.min(wrapW, cell * G.cols + m*2);
+  const H = Math.min(availH, cell * G.rows + m*2);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  G.cell = cell; G.margin = m; G.W = W; G.H = H;
+}
+window.addEventListener("resize", ()=>{ resizeCanvas(); });
+
+/* ==================== 移动逻辑 ==================== */
+const DIRS = { up:[0,-1,0], down:[0,1,2], left:[-1,0,3], right:[1,0,1] };
+const OPP  = { up:"down", down:"up", left:"right", right:"left" };
+
+function canMove(e, dir){
+  const d = DIRS[dir];
+  const cell = G.cells[e.gy * G.cols + e.gx];
+  return !cell.walls[d[2]];
+}
+
+function movePlayer(dir){
+  if (!G || G.over) return;
+  if (!canMove(G.player, dir)) return;
+  const d = DIRS[dir];
+  G.player.gx += d[0];
+  G.player.gy += d[1];
+}
+
+/* NPC：85% 走 BFS 最优步，15% 随机逛（尽量不回头），像"自己有想法" */
+function npcStep(){
+  if (!G || G.over) return;
+  const n = G.npc, p = G.player;
+  if (n.gx===p.gx && n.gy===p.gy) return;
+  let step = null;
+  if (Math.random() < 0.85){
+    step = bfsNext(G.cells, G.cols, G.rows, n.gx, n.gy, p.gx, p.gy);
+  }
+  if (!step){
+    // 随机走：避免立刻回头
+    const options = [];
+    for (const dir of Object.keys(DIRS)){
+      if (!canMove(n, dir)) continue;
+      if (n.prev && dir === OPP[n.prev] && Object.keys(DIRS).some(k2=>canMove(n,k2) && k2!==OPP[n.prev])) continue;
+      options.push(dir);
+    }
+    if (!options.length){ for (const dir of Object.keys(DIRS)) if (canMove(n,dir)) options.push(dir); }
+    if (options.length){
+      const dir = options[Math.floor(Math.random()*options.length)];
+      step = DIRS[dir];
+      n.prev = dir;
+    }
+  } else {
+    n.prev = Object.keys(DIRS).find(k=>DIRS[k][0]===step[0] && DIRS[k][1]===step[1]);
+  }
+  if (step){
+    n.gx += step[0];
+    n.gy += step[1];
+  }
+}
+function npcSay(text){
+  if (!G) return;
+  G.bubble = text;
+  // 显示时长略大于 2 秒切换间隔，保证气泡常驻不闪烁
+  G.bubbleUntil = Date.now() + 2600;
+}
+
+/* ==================== 方向盘（支持长按连走） ==================== */
+let holdTimer = null, holdDir = null;
+
+function pressDir(dir){
+  holdDir = dir;
+  movePlayer(dir);
+  clearInterval(holdTimer);
+  holdTimer = setInterval(()=>movePlayer(dir), 170);
+  $("dpad").classList.add("active");
+}
+function releaseDir(){
+  clearInterval(holdTimer);
+  holdTimer = null; holdDir = null;
+  $("dpad").classList.remove("active");
+}
+
+document.querySelectorAll("#dpad button[data-dir]").forEach(btn=>{
+  const dir = btn.dataset.dir;
+  btn.addEventListener("pointerdown", (e)=>{ e.preventDefault(); pressDir(dir); });
+  btn.addEventListener("pointerup", releaseDir);
+  btn.addEventListener("pointerleave", releaseDir);
+  btn.addEventListener("pointercancel", releaseDir);
+});
+
+/* 键盘支持 */
+const KEYMAP = { ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right",
+  w:"up", s:"down", a:"left", d:"right", W:"up", S:"down", A:"left", D:"right" };
+document.addEventListener("keydown", e=>{
+  const dir = KEYMAP[e.key];
+  if (!dir || !G || !$("view-game").classList.contains("active")) return;
+  e.preventDefault();
+  if (holdDir !== dir) pressDir(dir);
+});
+document.addEventListener("keyup", e=>{
+  const dir = KEYMAP[e.key];
+  if (dir && holdDir === dir) releaseDir();
+});
+
+/* ==================== 渲染循环 ==================== */
+let rafId = null, lastTick = performance.now();
+
+function loop(now){
+  rafId = requestAnimationFrame(loop);
+  const dt = Math.min(50, now - lastTick);
+  lastTick = now;
+  if (!G || !$("view-game").classList.contains("active")) return;
+
+  // NPC 按节奏移动（统一用 Date.now 时钟，与 startGame / npcSay 保持一致）
+  const nowMs = Date.now();
+  if (!G.over && nowMs - G.npcLastMove >= G.npcMs){
+    G.npcLastMove = nowMs;
+    npcStep();
+  }
+  // TA 的台词：气泡常驻，每 2 秒换一句；先说完开场固定两句，再从洗牌池不重复抽取
+  if (!G.over && nowMs > G.nextBubble){
+    npcSay(G.opening.length ? G.opening.shift() : npcPickLine());
+    G.nextBubble = nowMs + 2000;
+  }
+
+  // 渲染插值
+  lerp(G.player, dt);
+  lerp(G.npc, dt);
+
+  draw(now);
+
+  // 相遇判定
+  const dx = (G.player.rx - G.npc.rx), dy = (G.player.ry - G.npc.ry);
+  if (!G.over && Math.sqrt(dx*dx+dy*dy) < 0.72) winGame();
+
+  // 计时
+  if (!G.over){
+    const t = Math.floor((Date.now() - G.startTime)/1000);
+    $("hudTimer").textContent = fmtTime(t);
+  }
+}
+function lerp(e, dt){
+  const k = 1 - Math.pow(0.0008, dt/1000); // 帧率无关的平滑
+  e.rx += (e.gx - e.rx) * k;
+  e.ry += (e.gy - e.ry) * k;
+}
+function fmtTime(t){
+  return String(Math.floor(t/60)).padStart(2,"0") + ":" + String(t%60).padStart(2,"0");
+}
+
+function draw(now){
+  const c = G.cell, mg = G.margin || 0;
+  ctx.clearRect(0,0,G.W,G.H);
+
+  // 背景图：全覆盖（cover）铺底，再压一层半透明蒙板保证迷宫线可读
+  if (bgImg && bgImg.complete && bgImg.naturalWidth){
+    const s = Math.max(G.W/bgImg.naturalWidth, G.H/bgImg.naturalHeight);
+    const bw = bgImg.naturalWidth*s, bh = bgImg.naturalHeight*s;
+    ctx.drawImage(bgImg, (G.W-bw)/2, (G.H-bh)/2, bw, bh);
+    ctx.fillStyle = "rgba(255,255,255,.42)";
+    ctx.fillRect(0,0,G.W,G.H);
+  } else {
+    ctx.fillStyle = "#fffafc";
+    ctx.fillRect(0,0,G.W,G.H);
+  }
+
+  // 迷宫墙（加粗 + 深色，保证在任何背景上都清晰可见）
+  ctx.strokeStyle = shade(profile.theme, -0.35);
+  ctx.lineWidth = Math.max(4, c*0.18);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (const cell of G.cells){
+    const x = mg + cell.x*c, y = mg + cell.y*c;
+    if (cell.walls[0]){ ctx.moveTo(x,y);     ctx.lineTo(x+c,y); }
+    if (cell.walls[1]){ ctx.moveTo(x+c,y);   ctx.lineTo(x+c,y+c); }
+    if (cell.walls[2]){ ctx.moveTo(x,y+c);   ctx.lineTo(x+c,y+c); }
+    if (cell.walls[3]){ ctx.moveTo(x,y);     ctx.lineTo(x,y+c); }
+  }
+  ctx.stroke();
+
+  drawAvatar(G.npc, c, npcImg, "🥰", profile.nameNpc, profile.glowNpc);
+  drawAvatar(G.player, c, meImg, "🥰", profile.nameMe, profile.glowMe);
+
+  // 气泡
+  if (G.bubble && Date.now() < G.bubbleUntil){
+    const n = G.npc;
+    const bx = mg + (n.rx+0.5)*c, by = mg + n.ry*c - 6;
+    ctx.font = Math.max(11, c*0.32) + "px sans-serif";
+    const tw = ctx.measureText(G.bubble).width;
+    const bw2 = tw + 16, bh2 = c*0.55 + 8;
+    const x0 = Math.min(Math.max(4, bx - bw2/2), G.W - bw2 - 4);
+    const y0 = Math.max(2, by - bh2);
+    ctx.fillStyle = "rgba(255,255,255,.95)";
+    ctx.strokeStyle = profile.theme;
+    ctx.lineWidth = 1.5;
+    roundRect(x0, y0, bw2, bh2, 8);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#5a3d4a";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(G.bubble, x0+8, y0+bh2/2);
+  }
+}
+
+function drawAvatar(e, c, img, fallback, label, glowColor){
+  glowColor = glowColor || "#ff7ea8";
+  const mg = G.margin || 0;
+  const cx = mg + (e.rx+0.5)*c, cy = mg + (e.ry+0.5)*c;
+  const r = c*0.46;
+  // 光圈（用各自设置的颜色）
+  ctx.beginPath();
+  ctx.arc(cx, cy, r+6, 0, Math.PI*2);
+  ctx.fillStyle = hexToRgba(glowColor, 0.34);
+  ctx.fill();
+  // 头像圆
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.clip();
+  if (img && img.complete && img.naturalWidth){
+    const s = Math.max(2*r/img.naturalWidth, 2*r/img.naturalHeight);
+    ctx.drawImage(img, cx - img.naturalWidth*s/2, cy - img.naturalHeight*s/2, img.naturalWidth*s, img.naturalHeight*s);
+  } else {
+    ctx.fillStyle = shade(glowColor, 0.7);
+    ctx.fillRect(cx-r, cy-r, 2*r, 2*r);
+    ctx.font = r*1.15 + "px serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(fallback, cx, cy + r*0.05);
+  }
+  ctx.restore();
+  // 描边（同光圈色）
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.strokeStyle = glowColor;
+  ctx.lineWidth = Math.max(2, c*0.05);
+  ctx.stroke();
+  // 名字
+  ctx.font = "600 " + Math.max(11, c*0.3) + "px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillStyle = "rgba(90,61,74,.9)";
+  ctx.fillText(label, cx, cy + r + 4);
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+/* ==================== 胜利 ==================== */
+function winGame(){
+  G.over = true;
+  const t = fmtTime(Math.floor((Date.now() - G.startTime)/1000));
+  $("winText").textContent =
+    profile.nameMe + " 与 " + profile.nameNpc + " 在迷宫中相遇了！用时 " + t + "，绕过了多少个弯，还是找到了彼此。";
+  $("winMask").classList.add("show");
+  confetti(["💖","✨","💕","🎉","🌸","💗"], 46);
+  // 双倍彩蛋
+  setTimeout(()=>confetti(["💞","💝","✨"], 24), 700);
+}
+
+/* ==================== 彩带 / 提示 ==================== */
+function confetti(emojis, count){
+  const layer = $("confettiLayer");
+  for (let i=0;i<count;i++){
+    const b = document.createElement("b");
+    b.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    b.style.left = Math.random()*100 + "vw";
+    b.style.animationDuration = (1.6 + Math.random()*1.6) + "s";
+    b.style.animationDelay = (Math.random()*0.4) + "s";
+    b.style.fontSize = (14 + Math.random()*18) + "px";
+    layer.appendChild(b);
+    setTimeout(()=>b.remove(), 3800);
+  }
+}
+let toastTimer = null;
+function toast(text){
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove("show"), 1800);
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+/* ==================== 启动 ==================== */
+applyTheme(profile.theme);
+$("colorPicker").value = profile.theme;
+if (profile.bg) $("bgClearBtn").style.display = "";
+$("nameMe").value = profile.nameMe || "";
+$("nameNpc").value = profile.nameNpc || "";
+
+/* 顶栏名字实时跟随昵称：输入框一改动就保存档案，若正在游戏中则同步刷新顶栏 */
+function refreshHudNames(){
+  if (!G) return;
+  const d = DIFFS[profile.diff] || DIFFS.normal;
+  $("hudNames").innerHTML =
+    escapeHtml(profile.nameMe) + " <small>× " + escapeHtml(profile.nameNpc) + "</small><br><small>难度：" + d.label + "</small>";
+}
+["nameMe", "nameNpc"].forEach(function(id){
+  $(id).addEventListener("input", function(){
+    if (id === "nameMe") profile.nameMe = this.value.trim() || "我";
+    else profile.nameNpc = this.value.trim() || "恋人";
+    saveProfile();
+    refreshHudNames();
+  });
+});
+renderAvatars();
+renderDiffs();
+$("dpad").style.display = "none";
+</script>
+</body>
+</html>
